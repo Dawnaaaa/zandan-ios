@@ -7,7 +7,7 @@ enum TaobaoLinkError: Error {
     case noLinkFound
     case taokoulingOnly
     case requestFailed(String)
-    case notProductPage(String)
+    case noProductFound(String)
 
     var message: String {
         switch self {
@@ -19,8 +19,8 @@ enum TaobaoLinkError: Error {
             return "这段文本里只有淘口令（￥…￥），淘口令无法直接解析成链接。请在淘宝打开该商品 → 分享 → 复制链接，再粘贴。"
         case .requestFailed(let reason):
             return "解析失败：\(reason)。请检查网络后重试，或直接粘贴完整商品链接。"
-        case .notProductPage(let host):
-            return "解析到的地址不是淘宝/天猫商品页（\(host)）。请确认粘贴的是商品链接，而不是店铺或活动页。"
+        case .noProductFound(let host):
+            return "没有从该链接解析出商品页（最终地址：\(host)）。可能是活动页、失效链接或需要在淘宝内登录，请重新复制商品链接再试。"
         }
     }
 }
@@ -38,6 +38,8 @@ enum TaobaoLinkResolver {
 
     private static let urlPattern = "https?://[^\\s，。；、）】》\"'“”‘’]+"
     private static let bareDomainPattern = "(?:[A-Za-z0-9-]+\\.)*(?:tb\\.cn|taobao\\.com|tmall\\.com)/[^\\s，。；、）】》\"'“”‘’]*"
+    /// 短链落地页（e.tb.cn / m.tb.cn）不做 3xx，而是在 HTML 里塞真实商品地址
+    private static let productURLPattern = "(?:https?:)?//[A-Za-z0-9.\\-]*(?:item\\.taobao\\.com|detail\\.tmall\\.com|h5\\.m\\.taobao\\.com|world\\.taobao\\.com|chaoshi\\.detail\\.tmall\\.com)/[^\"'<>\\s\\\\]*"
 
     /// 从混排文本（含淘口令、短链、完整链接）里提取第一个候选链接
     static func extractLink(from text: String) -> URL? {
@@ -82,7 +84,7 @@ enum TaobaoLinkResolver {
             }
         }
 
-        let task = session.dataTask(with: url) { _, response, error in
+        let task = session.dataTask(with: url) { data, response, error in
             if let error = error {
                 finish(.failure(.requestFailed(error.localizedDescription)))
                 return
@@ -97,13 +99,50 @@ enum TaobaoLinkResolver {
             }
 
             let finalURL = http.url ?? url
-            guard isProductURL(finalURL) else {
-                finish(.failure(.notProductPage(finalURL.host ?? finalURL.absoluteString)))
+            if isProductURL(finalURL) {
+                finish(.success(finalURL))
                 return
             }
-            finish(.success(finalURL))
+
+            // 淘短链大多返回 200 + HTML，由 JS 做 window.location.replace，不会有 3xx
+            if let discovered = productLink(inHTML: data) {
+                finish(.success(discovered))
+                return
+            }
+
+            finish(.failure(.noProductFound(finalURL.host ?? finalURL.absoluteString)))
         }
         task.resume()
+    }
+
+    /// 从落地页 HTML 里提取真实商品地址（含 HTML 转义 / JS 转义还原）
+    private static func productLink(inHTML data: Data?) -> URL? {
+        guard let data = data, !data.isEmpty,
+              let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+            return nil
+        }
+
+        let text = html
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "\\u002F", with: "/")
+            .replacingOccurrences(of: "\\/", with: "/")
+
+        guard let regex = try? NSRegularExpression(pattern: productURLPattern, options: [.caseInsensitive]) else {
+            return nil
+        }
+        let fullRange = NSRange(location: 0, length: (text as NSString).length)
+        guard let match = regex.firstMatch(in: text, options: [], range: fullRange) else {
+            return nil
+        }
+
+        var candidate = trimTrailingPunctuation((text as NSString).substring(with: match.range))
+        if candidate.hasPrefix("//") {
+            candidate = "https:" + candidate
+        }
+        guard let url = URL(string: candidate), isProductURL(url) else {
+            return nil
+        }
+        return url
     }
 
     private static func isProductURL(_ url: URL) -> Bool {

@@ -237,7 +237,9 @@ struct TaskEditorView: View {
                 link = url.absoluteString
                 pasteText = ""
             case .failure(let error):
+                // 内联红字 + 弹窗各显示一次，避免错误原因被表单行截断吞掉
                 linkError = error.message
+                alertText = error.message
             }
         }
     }
