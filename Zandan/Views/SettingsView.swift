@@ -5,8 +5,13 @@ import UserNotifications
 struct SettingsView: View {
     @EnvironmentObject private var store: TaskStore
     @AppStorage("notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage("repeatRemindersEnabled") private var repeatRemindersEnabled = true
+    @AppStorage("regularIntervalMinutes") private var regularIntervalMinutes = 60
+    @AppStorage("criticalDurationMinutes") private var criticalDurationMinutes = 60
+    @AppStorage("criticalIntervalMinutes") private var criticalIntervalMinutes = 15
 
     @State private var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    @State private var pendingCount = 0
 
     var body: some View {
         NavigationView {
@@ -32,6 +37,44 @@ struct SettingsView: View {
                     Button("重新排程提醒") {
                         reschedule()
                         refreshAuthorization()
+                    }
+                }
+
+                Section(header: Text("攒单提醒节奏"),
+                        footer: Text("阶段时间窗内每 \(regularIntervalMinutes) 分钟提醒一次；窗口结束前最后 \(criticalDurationMinutes) 分钟改成每 \(criticalIntervalMinutes) 分钟一次。打卡后立即停止本阶段提醒，窗口结束后当天不再提醒，新阶段重新排。")) {
+                    Toggle("阶段内重复提醒", isOn: $repeatRemindersEnabled)
+
+                    if repeatRemindersEnabled {
+                        Picker("常规间隔", selection: $regularIntervalMinutes) {
+                            ForEach([15, 20, 30, 45, 60, 90, 120, 180, 240], id: \.self) { minutes in
+                                Text("\(minutes) 分钟").tag(minutes)
+                            }
+                        }
+
+                        Picker("临界时长", selection: $criticalDurationMinutes) {
+                            ForEach([0, 15, 30, 45, 60, 90, 120], id: \.self) { minutes in
+                                Text(minutes == 0 ? "不启用临界" : "\(minutes) 分钟").tag(minutes)
+                            }
+                        }
+
+                        Picker("临界间隔", selection: $criticalIntervalMinutes) {
+                            ForEach([5, 10, 15, 20, 30], id: \.self) { minutes in
+                                Text("\(minutes) 分钟").tag(minutes)
+                            }
+                        }
+                    }
+
+                    HStack {
+                        Text("已排程提醒")
+                        Spacer()
+                        Text("\(pendingCount) / \(NotificationScheduler.maxPendingCount)")
+                            .foregroundColor(.secondary)
+                    }
+
+                    if pendingCount >= NotificationScheduler.maxPendingCount - 12 {
+                        Text("已接近上限（系统上限 64 条，这里保守按 60 条）。建议调大常规间隔或临界间隔，否则较晚的提醒会被挤掉。")
+                            .font(.caption)
+                            .foregroundColor(.orange)
                     }
                 }
 
@@ -65,6 +108,7 @@ struct SettingsView: View {
             .navigationTitle("设置")
             .onAppear {
                 refreshAuthorization()
+                refreshPendingCount(after: 0.2)
             }
             .onChange(of: notificationsEnabled) { enabled in
                 if enabled {
@@ -72,9 +116,12 @@ struct SettingsView: View {
                         refreshAuthorization()
                     }
                 }
-                reschedule()
-                refreshAuthorization()
+                applyScheduleChanges()
             }
+            .onChange(of: repeatRemindersEnabled) { _ in applyScheduleChanges() }
+            .onChange(of: regularIntervalMinutes) { _ in applyScheduleChanges() }
+            .onChange(of: criticalDurationMinutes) { _ in applyScheduleChanges() }
+            .onChange(of: criticalIntervalMinutes) { _ in applyScheduleChanges() }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
@@ -120,5 +167,20 @@ struct SettingsView: View {
 
     private func reschedule() {
         NotificationScheduler.rebuild(tasks: store.tasks, enabled: notificationsEnabled)
+    }
+
+    /// 设置项变化：重建排程 + 刷新已排条数
+    private func applyScheduleChanges() {
+        reschedule()
+        refreshAuthorization()
+        refreshPendingCount(after: 0.8)
+    }
+
+    private func refreshPendingCount(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            NotificationScheduler.pendingCount { count in
+                pendingCount = count
+            }
+        }
     }
 }
