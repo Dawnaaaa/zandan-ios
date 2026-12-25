@@ -37,6 +37,9 @@ struct TaskDetailView: View {
                         VStack(spacing: 14) {
                             header(task)
                             if task.kind == .zandan {
+                                if !task.link.isEmpty {
+                                    linkCard(task.link)
+                                }
                                 zandanSection(task)
                             } else {
                                 reminderSection(task)
@@ -166,6 +169,55 @@ struct TaskDetailView: View {
     }
 
     // MARK: - 攒单
+
+    private func linkCard(_ link: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "link")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                Text("商品链接")
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+
+            Text(TaobaoOpener.displayText(link))
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(2)
+
+            HStack(spacing: 10) {
+                Button(action: { TaobaoOpener.open(link) }) {
+                    Label("打开淘宝", systemImage: "arrow.up.right.square")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.orange)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                Button(action: { TaobaoOpener.copy(link) }) {
+                    Label("复制链接", systemImage: "doc.on.doc")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.orange)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Color.orange.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.orange.opacity(0.25), lineWidth: 1)
+        )
+    }
 
     private func zandanSection(_ task: TaskItem) -> some View {
         VStack(spacing: 10) {

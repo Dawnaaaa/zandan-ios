@@ -15,6 +15,10 @@ struct TaskEditorView: View {
     @State private var repeatRule: RepeatRule
     @State private var weekDay: Int
     @State private var monthDay: Int
+    @State private var link: String
+    @State private var pasteText = ""
+    @State private var linkError: String?
+    @State private var isResolvingLink = false
     @State private var alertText: String?
 
     init(task: TaskItem?) {
@@ -39,6 +43,7 @@ struct TaskEditorView: View {
         _repeatRule = State(initialValue: task?.repeatRule ?? .daily)
         _weekDay = State(initialValue: task?.weekDay ?? 1)
         _monthDay = State(initialValue: task?.monthDay ?? 1)
+        _link = State(initialValue: task?.link ?? "")
     }
 
     var body: some View {
@@ -59,6 +64,7 @@ struct TaskEditorView: View {
 
                 if kind == .zandan {
                     stageSection
+                    linkSection
                 } else {
                     reminderSection
                 }
@@ -161,6 +167,81 @@ struct TaskEditorView: View {
         stages.removeAll { $0.id == id }
     }
 
+    // MARK: - 商品链接
+
+    private var linkSection: some View {
+        Section(header: Text("商品链接"),
+                footer: Text("粘贴淘宝分享文本（短链、口令、完整链接混排都可以）会自动提取并跟随短链解析出真实商品地址；只有淘口令时无法解析，需要先在淘宝里「分享 → 复制链接」。")) {
+            if !link.isEmpty {
+                HStack(spacing: 8) {
+                    Text(link)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button(action: { TaobaoOpener.copy(link) }) {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(BorderlessButtonStyle())
+                }
+            }
+
+            TextEditor(text: $pasteText)
+                .font(.footnote)
+                .frame(minHeight: 76)
+
+            HStack {
+                Button(action: resolvePastedLink) {
+                    if isResolvingLink {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                            Text("正在解析…")
+                        }
+                    } else {
+                        Text("识别并填入链接")
+                    }
+                }
+                .disabled(isResolvingLink || pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Spacer()
+
+                if !link.isEmpty {
+                    Button("清空链接") {
+                        link = ""
+                        linkError = nil
+                    }
+                    .foregroundColor(.red)
+                }
+            }
+
+            if let linkError = linkError {
+                Text(linkError)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            } else if !link.isEmpty {
+                Text("已填入商品链接")
+                    .font(.caption)
+                    .foregroundColor(.green)
+            }
+        }
+    }
+
+    private func resolvePastedLink() {
+        linkError = nil
+        isResolvingLink = true
+
+        TaobaoLinkResolver.resolve(fromPaste: pasteText) { result in
+            isResolvingLink = false
+            switch result {
+            case .success(let url):
+                link = url.absoluteString
+                pasteText = ""
+            case .failure(let error):
+                linkError = error.message
+            }
+        }
+    }
+
     // MARK: - 普通提醒
 
     private var reminderSection: some View {
@@ -204,6 +285,7 @@ struct TaskEditorView: View {
         task.kind = original?.kind ?? kind
         task.name = trimmedName
         task.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.link = link.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if task.kind == .zandan {
             let cleaned = stages.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }

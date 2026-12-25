@@ -122,6 +122,9 @@ struct TaskCardView: View {
 
             if isZandan {
                 zandanBody
+                if !task.link.isEmpty {
+                    linkButton
+                }
             } else {
                 reminderBody
             }
@@ -182,6 +185,28 @@ struct TaskCardView: View {
                 }
             }
         }
+    }
+
+    private var linkButton: some View {
+        Button(action: { TaobaoOpener.open(task.link) }) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.caption2)
+                Text("打开淘宝")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text(TaobaoOpener.displayText(task.link))
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+            .foregroundColor(.orange)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.orange.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private var reminderBody: some View {
