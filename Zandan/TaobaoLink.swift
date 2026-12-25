@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// 淘宝分享文本解析失败的明确原因（不做静默失败，也不伪造结果）
-enum TaobaoLinkError {
+enum TaobaoLinkError: Error {
     case empty
     case noLinkFound
     case taokoulingOnly
