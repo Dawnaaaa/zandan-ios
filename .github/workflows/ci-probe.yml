@@ -1,0 +1,44 @@
+name: ci-probe
+
+# 临时探针：只验证哪台 macOS runner 能真正分配下来，不改动 main
+on:
+  push:
+    branches: [ci-probe]
+  workflow_dispatch:
+
+jobs:
+  probe-macos-13:
+    runs-on: macos-13
+    steps:
+      - name: Env info
+        run: |
+          echo "=== sw_vers ==="
+          sw_vers
+          echo "=== xcodebuild -version ==="
+          xcodebuild -version
+          echo "=== SDKs ==="
+          xcodebuild -showsdks || true
+
+  probe-macos-15:
+    runs-on: macos-15
+    steps:
+      - name: Env info
+        run: |
+          echo "=== sw_vers ==="
+          sw_vers
+          echo "=== xcodebuild -version ==="
+          xcodebuild -version
+          echo "=== SDKs ==="
+          xcodebuild -showsdks || true
+
+  probe-macos-latest:
+    runs-on: macos-latest
+    steps:
+      - name: Env info
+        run: |
+          echo "=== sw_vers ==="
+          sw_vers
+          echo "=== xcodebuild -version ==="
+          xcodebuild -version
+          echo "=== SDKs ==="
+          xcodebuild -showsdks || true
