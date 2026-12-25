@@ -1,0 +1,14 @@
+# Xcode 工程由 XcodeGen 生成，不入库
+*.xcodeproj/
+*.xcworkspace/
+build/
+DerivedData/
+Payload/
+*.ipa
+
+# 本地配置 / 系统文件
+*.xcuserstate
+xcuserdata/
+*.log
+.DS_Store
+Thumbs.db
