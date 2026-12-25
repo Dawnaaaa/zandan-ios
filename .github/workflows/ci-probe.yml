@@ -7,6 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  probe-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Env info
+        run: |
+          uname -a
+          echo "ubuntu job 能跑说明账号/触发器正常，问题只在 macOS 容量"
+
   probe-macos-13:
     runs-on: macos-13
     steps:
