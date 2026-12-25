@@ -1,0 +1,65 @@
+# Codemagic 配置：只做未签名 IPA（无需任何证书 / secret）
+# 在 codemagic.io 添加应用后，选择本仓库 main 分支，手动触发 workflow 即可。
+workflows:
+  zandan-unsigned-ipa:
+    name: Zandan unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    environment:
+      xcode: latest
+      vars:
+        PROJECT: Zandan.xcodeproj
+        SCHEME: Zandan
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -e
+          xcodegen generate --spec project.yml
+          ls -d "$PROJECT"
+
+      - name: Build unsigned .app
+        script: |
+          set -e
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package Zandan.ipa
+        script: |
+          set -e
+          APP_PATH="build/Build/Products/Release-iphoneos/Zandan.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "未找到构建产物: $APP_PATH"
+            find build/Build/Products -maxdepth 3 -type d || true
+            exit 1
+          fi
+
+          rm -rf Payload Zandan.ipa Zandan-unsigned-app.zip
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Zandan.ipa Payload
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" Zandan-unsigned-app.zip
+          ls -lh Zandan.ipa Zandan-unsigned-app.zip
+
+    artifacts:
+      - Zandan.ipa
+      - Zandan-unsigned-app.zip
